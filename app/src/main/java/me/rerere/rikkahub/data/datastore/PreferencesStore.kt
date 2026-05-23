@@ -133,6 +133,9 @@ class SettingsStore(
         val WEB_SERVER_JWT_ENABLED = booleanPreferencesKey("web_server_jwt_enabled")
         val WEB_SERVER_ACCESS_PASSWORD = stringPreferencesKey("web_server_access_password")
         val WEB_SERVER_LOCALHOST_ONLY = booleanPreferencesKey("web_server_localhost_only")
+        val CLOUDFLARE_PUBLIC_TUNNEL_ENABLED = booleanPreferencesKey("cloudflare_public_tunnel_enabled")
+        val CLOUDFLARE_TUNNEL_TOKEN = stringPreferencesKey("cloudflare_tunnel_token")
+        val CLOUDFLARE_TUNNEL_HOSTNAME = stringPreferencesKey("cloudflare_tunnel_hostname")
 
         // 提示词注入
         val MODE_INJECTIONS = stringPreferencesKey("mode_injections")
@@ -234,6 +237,9 @@ class SettingsStore(
                 webServerJwtEnabled = preferences[WEB_SERVER_JWT_ENABLED] == true,
                 webServerAccessPassword = preferences[WEB_SERVER_ACCESS_PASSWORD] ?: "",
                 webServerLocalhostOnly = preferences[WEB_SERVER_LOCALHOST_ONLY] == true,
+                cloudflarePublicTunnelEnabled = preferences[CLOUDFLARE_PUBLIC_TUNNEL_ENABLED] == true,
+                cloudflareTunnelToken = preferences[CLOUDFLARE_TUNNEL_TOKEN] ?: "",
+                cloudflareTunnelHostname = preferences[CLOUDFLARE_TUNNEL_HOSTNAME] ?: "",
                 backupReminderConfig = preferences[BACKUP_REMINDER_CONFIG]?.let {
                     JsonInstant.decodeFromString(it)
                 } ?: BackupReminderConfig(),
@@ -398,6 +404,9 @@ class SettingsStore(
             preferences[WEB_SERVER_JWT_ENABLED] = settings.webServerJwtEnabled
             preferences[WEB_SERVER_ACCESS_PASSWORD] = settings.webServerAccessPassword
             preferences[WEB_SERVER_LOCALHOST_ONLY] = settings.webServerLocalhostOnly
+            preferences[CLOUDFLARE_PUBLIC_TUNNEL_ENABLED] = settings.cloudflarePublicTunnelEnabled
+            preferences[CLOUDFLARE_TUNNEL_TOKEN] = settings.cloudflareTunnelToken
+            preferences[CLOUDFLARE_TUNNEL_HOSTNAME] = settings.cloudflareTunnelHostname
             preferences[BACKUP_REMINDER_CONFIG] = JsonInstant.encodeToString(settings.backupReminderConfig)
             preferences[LAUNCH_COUNT] = settings.launchCount
             preferences[SPONSOR_ALERT_DISMISSED_AT] = settings.sponsorAlertDismissedAt
@@ -526,6 +535,9 @@ data class Settings(
     val webServerJwtEnabled: Boolean = false,
     val webServerAccessPassword: String = "",
     val webServerLocalhostOnly: Boolean = false,
+    val cloudflarePublicTunnelEnabled: Boolean = false,
+    val cloudflareTunnelToken: String = "",
+    val cloudflareTunnelHostname: String = "",
     val backupReminderConfig: BackupReminderConfig = BackupReminderConfig(),
     val launchCount: Int = 0,
     val sponsorAlertDismissedAt: Int = 0,

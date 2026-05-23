@@ -85,6 +85,12 @@ fun SettingWebPage() {
     var accessPasswordText by remember(settings.webServerAccessPassword) {
         mutableStateOf(settings.webServerAccessPassword)
     }
+    var tunnelTokenText by remember(settings.cloudflareTunnelToken) {
+        mutableStateOf(settings.cloudflareTunnelToken)
+    }
+    var tunnelHostnameText by remember(settings.cloudflareTunnelHostname) {
+        mutableStateOf(settings.cloudflareTunnelHostname)
+    }
     var passwordVisible by remember {
         mutableStateOf(false)
     }
@@ -249,6 +255,75 @@ fun SettingWebPage() {
                         },
                     )
                     item(
+                        headlineContent = { Text(stringResource(R.string.setting_page_web_cloudflare_tunnel)) },
+                        supportingContent = { Text(stringResource(R.string.setting_page_web_cloudflare_tunnel_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.cloudflarePublicTunnelEnabled,
+                                onCheckedChange = { checked ->
+                                    scope.launch {
+                                        settingsStore.update {
+                                            it.copy(cloudflarePublicTunnelEnabled = checked)
+                                        }
+                                    }
+                                },
+                                enabled = !serverState.isRunning,
+                            )
+                        },
+                    )
+                    if (settings.cloudflarePublicTunnelEnabled) {
+                        item(
+                            headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_token)) },
+                            supportingContent = { Text(stringResource(R.string.setting_page_web_tunnel_token_desc)) },
+                            trailingContent = {
+                                TextField(
+                                    value = tunnelTokenText,
+                                    onValueChange = { value ->
+                                        tunnelTokenText = value
+                                        scope.launch {
+                                            settingsStore.update { it.copy(cloudflareTunnelToken = value) }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.width(180.dp),
+                                    enabled = !serverState.isRunning,
+                                    shape = CircleShape,
+                                    colors = TextFieldDefaults.colors(
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        errorIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent
+                                    )
+                                )
+                            },
+                        )
+                        item(
+                            headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_hostname)) },
+                            supportingContent = { Text(stringResource(R.string.setting_page_web_tunnel_hostname_desc)) },
+                            trailingContent = {
+                                TextField(
+                                    value = tunnelHostnameText,
+                                    onValueChange = { value ->
+                                        tunnelHostnameText = value
+                                        scope.launch {
+                                            settingsStore.update { it.copy(cloudflareTunnelHostname = value) }
+                                        }
+                                    },
+                                    singleLine = true,
+                                    modifier = Modifier.width(180.dp),
+                                    enabled = !serverState.isRunning,
+                                    shape = CircleShape,
+                                    colors = TextFieldDefaults.colors(
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                        errorIndicatorColor = Color.Transparent,
+                                        disabledIndicatorColor = Color.Transparent
+                                    )
+                                )
+                            },
+                        )
+                    }
+                    item(
                         headlineContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable)) },
                         supportingContent = { Text(stringResource(R.string.setting_page_web_server_jwt_enable_desc)) },
                         trailingContent = {
@@ -335,6 +410,25 @@ fun SettingWebPage() {
                             headlineContent = { Text(stringResource(R.string.setting_page_web_server_local_address)) },
                             supportingContent = { Text(localUrl) },
                         )
+
+                        // Cloudflare tunnel public URL
+                        if (serverState.tunnelEnabled) {
+                            val tunnelUrl = serverState.tunnelPublicUrl
+                            if (tunnelUrl != null) {
+                                item(
+                                    onClick = { copyUrl(tunnelUrl) },
+                                    headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_public_url)) },
+                                    supportingContent = { Text(tunnelUrl) },
+                                )
+                            } else if (serverState.tunnelError == null) {
+                                item(
+                                    headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_waiting)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.setting_page_web_tunnel_waiting_desc))
+                                    },
+                                )
+                            }
+                        }
                     }
                     item(
                         headlineContent = {
@@ -363,6 +457,22 @@ fun SettingWebPage() {
                             supportingContent = {
                                 Text(
                                     text = serverState.error ?: "",
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                        )
+                    }
+                    if (serverState.tunnelError != null) {
+                        item(
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.setting_page_web_tunnel_error),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = serverState.tunnelError ?: "",
                                     color = MaterialTheme.colorScheme.error
                                 )
                             },

@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.data.datastore.SettingsStore
@@ -31,7 +32,10 @@ data class WebServerState(
     val localhostOnly: Boolean = false,
     val hostname: String? = null,
     val address: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val tunnelPublicUrl: String? = null,
+    val tunnelError: String? = null,
+    val tunnelEnabled: Boolean = false
 )
 
 class WebServerManager(
@@ -40,7 +44,8 @@ class WebServerManager(
     private val chatService: ChatService,
     private val conversationRepo: ConversationRepository,
     private val settingsStore: SettingsStore,
-    private val filesManager: FilesManager
+    private val filesManager: FilesManager,
+    private val cloudflareTunnelManager: CloudflareTunnelManager
 ) {
     private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
     private val nsdRegistrar = NsdServiceRegistrar(context)
@@ -59,16 +64,24 @@ class WebServerManager(
         }
 
         appScope.launch {
-            // 仅本机模式绑定回环地址
-            val host = if (localhostOnly) HOST_LOOPBACK else HOST_ALL_INTERFACES
+            val settings = settingsStore.settingsFlowRaw.first()
+            val publicTunnelEnabled = settings.cloudflarePublicTunnelEnabled
+            val tunnelToken = settings.cloudflareTunnelToken
+            val tunnelHostname = settings.cloudflareTunnelHostname
+            Log.i(TAG, "start() called: port=$port, localhostOnly=$localhostOnly, publicTunnelEnabled=$publicTunnelEnabled, tunnelStartedForSession=${cloudflareTunnelManager.state.value.isRunning}")
+
+            // When public tunnel is enabled, force localhost binding
+            val effectiveLocalhostOnly = localhostOnly || publicTunnelEnabled
+            val host = if (effectiveLocalhostOnly) HOST_LOOPBACK else HOST_ALL_INTERFACES
             val baseState = WebServerState(
                 port = port,
                 serviceName = serviceName,
-                localhostOnly = localhostOnly
+                localhostOnly = effectiveLocalhostOnly,
+                tunnelEnabled = publicTunnelEnabled
             )
             try {
                 _state.value = _state.value.copy(isLoading = true)
-                Log.i(TAG, "Starting web server on $host:$port")
+                Log.i(TAG, "Starting web server on $host:$port (effectiveLocalhostOnly=$effectiveLocalhostOnly)")
                 if (!isPortAvailable(port)) {
                     Log.w(TAG, "Port $port is already in use")
                     _state.value = baseState.copy(error = "Port $port is already in use")
@@ -79,8 +92,8 @@ class WebServerManager(
                 }.start(wait = false)
 
                 _state.value = baseState.copy(isRunning = true)
-                // 仅局域网模式注册 mDNS
-                if (!localhostOnly) {
+                // Register mDNS only for non-localhost LAN mode
+                if (!effectiveLocalhostOnly) {
                     runCatching {
                         nsdRegistrar.register(
                             port = port,
@@ -98,6 +111,24 @@ class WebServerManager(
                     }
                 }
                 Log.i(TAG, "Web server started successfully on $host:$port")
+
+                // Start Cloudflare tunnel if enabled
+                if (publicTunnelEnabled) {
+                    Log.i(TAG, "Public tunnel enabled, starting CloudflareTunnelManager (mode=${if (tunnelToken.isBlank()) "TryCloudflare" else "Named"}, port=$port)")
+                    cloudflareTunnelManager.start(port = port, token = tunnelToken, hostname = tunnelHostname)
+                    // Observe tunnel state and propagate to web server state
+                    appScope.launch {
+                        cloudflareTunnelManager.state.collect { tunnelState ->
+                            Log.d(TAG, "Tunnel state updated: isRunning=${tunnelState.isRunning}, publicUrl=${tunnelState.publicUrl}, error=${tunnelState.error}")
+                            _state.value = _state.value.copy(
+                                tunnelPublicUrl = tunnelState.publicUrl,
+                                tunnelError = tunnelState.error
+                            )
+                        }
+                    }
+                } else {
+                    Log.i(TAG, "Public tunnel not enabled (publicTunnelEnabled=false)")
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to start web server", e)
                 _state.value = baseState.copy(error = e.message)
@@ -107,10 +138,11 @@ class WebServerManager(
 
     fun stop() {
         _state.value =
-            _state.value.copy(isRunning = false, isLoading = true, hostname = null, address = null, error = null)
+            _state.value.copy(isRunning = false, isLoading = true, hostname = null, address = null, error = null, tunnelPublicUrl = null, tunnelError = null)
         appScope.launch {
             try {
                 Log.i(TAG, "Stopping web server")
+                cloudflareTunnelManager.stop()
                 server?.stop(1000, 2000)
                 server = null
                 runCatching {

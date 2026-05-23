@@ -106,8 +106,8 @@ class WebServerService : Service() {
                 when {
                     state.isRunning -> {
                         wasRunning = true
-                        val host = if (state.localhostOnly) "localhost" else (state.address ?: "localhost")
-                        val url = "http://$host:${state.port}"
+                        val url = state.tunnelPublicUrl
+                            ?: ("http://${if (state.localhostOnly) "localhost" else (state.address ?: "localhost")}:${state.port}")
                         updateNotification(buildRunningNotification(url))
                     }
 
