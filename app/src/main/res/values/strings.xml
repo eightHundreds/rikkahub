@@ -865,6 +865,16 @@
   <string name="setting_page_web_server_port_desc">Web server listen port (1024-65535)</string>
   <string name="setting_page_web_server_start">Start</string>
   <string name="setting_page_web_server_stop">Stop</string>
+  <string name="setting_page_web_cloudflare_tunnel">Cloudflare Public Tunnel</string>
+  <string name="setting_page_web_cloudflare_tunnel_desc">Expose your web server to the internet via Cloudflare tunnel (TryCloudflare for quick setup, or use a named tunnel token)</string>
+  <string name="setting_page_web_tunnel_token">Tunnel Token</string>
+  <string name="setting_page_web_tunnel_token_desc">Optional. Leave empty for TryCloudflare quick tunnel</string>
+  <string name="setting_page_web_tunnel_hostname">Public Hostname</string>
+  <string name="setting_page_web_tunnel_hostname_desc">Optional. Custom hostname for named tunnel</string>
+  <string name="setting_page_web_tunnel_public_url">Public URL</string>
+  <string name="setting_page_web_tunnel_waiting">Fetching TryCloudflare URL…</string>
+  <string name="setting_page_web_tunnel_waiting_desc">Waiting for cloudflared to register the tunnel. This usually takes a few seconds.</string>
+  <string name="setting_page_web_tunnel_error">Tunnel Error</string>
   <string name="setting_provider_page_abilities">Abilities</string>
   <string name="setting_provider_page_add">Add</string>
   <string name="setting_provider_page_add_model">Add Model</string>
