@@ -64,15 +64,19 @@ import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.ui.context.LocalToaster
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.plus
+import me.rerere.rikkahub.web.CloudflareTunnelManager
 import me.rerere.rikkahub.web.WebServerManager
+import me.rerere.rikkahub.web.defaultEmulatorHostProxyHint
 import org.koin.compose.koinInject
 
 @Composable
 fun SettingWebPage() {
     val webServerManager: WebServerManager = koinInject()
+    val cloudflareTunnelManager: CloudflareTunnelManager = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings = LocalSettings.current
     val serverState by webServerManager.state.collectAsStateWithLifecycle()
+    val tunnelState by cloudflareTunnelManager.state.collectAsStateWithLifecycle()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -88,6 +92,18 @@ fun SettingWebPage() {
     var passwordVisible by remember {
         mutableStateOf(false)
     }
+    var tunnelTokenText by remember(settings.webCloudflareTunnelToken) {
+        mutableStateOf(settings.webCloudflareTunnelToken)
+    }
+    var tunnelHostnameText by remember(settings.webCloudflareTunnelHostname) {
+        mutableStateOf(settings.webCloudflareTunnelHostname)
+    }
+    var tunnelHttpProxyText by remember(settings.webCloudflareHttpProxy) {
+        mutableStateOf(settings.webCloudflareHttpProxy)
+    }
+    val emulatorProxyHint = defaultEmulatorHostProxyHint()
+    val tunnelAuthRequiredText = stringResource(R.string.setting_page_web_tunnel_auth_required)
+    val canEnablePublicTunnel = accessPasswordText.isNotBlank()
 
     val permissionState = rememberPermissionState(
         permissions = buildSet {
@@ -104,10 +120,17 @@ fun SettingWebPage() {
     var pendingStart by remember { mutableStateOf(false) }
 
     fun startWebServer() {
+        if (settings.webPublicTunnelEnabled && !canEnablePublicTunnel) {
+            toaster.show(tunnelAuthRequiredText)
+            return
+        }
         val intent = Intent(context, WebServerService::class.java).apply {
             action = WebServerService.ACTION_START
             putExtra(WebServerService.EXTRA_PORT, settings.webServerPort)
-            putExtra(WebServerService.EXTRA_LOCALHOST_ONLY, settings.webServerLocalhostOnly)
+            putExtra(
+                WebServerService.EXTRA_LOCALHOST_ONLY,
+                settings.webServerLocalhostOnly || settings.webPublicTunnelEnabled,
+            )
         }
         context.startForegroundService(intent)
         scope.launch {
@@ -364,6 +387,180 @@ fun SettingWebPage() {
                                 Text(
                                     text = serverState.error ?: "",
                                     color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+            item {
+                CardGroup(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                ) {
+                    item(
+                        headlineContent = {
+                            Text(stringResource(R.string.setting_page_web_tunnel_title))
+                        },
+                        supportingContent = {
+                            Text(stringResource(R.string.setting_page_web_tunnel_desc))
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_enable)) },
+                        supportingContent = {
+                            Text(stringResource(R.string.setting_page_web_tunnel_enable_desc))
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = settings.webPublicTunnelEnabled,
+                                onCheckedChange = { checked ->
+                                    if (checked && !canEnablePublicTunnel) {
+                                        toaster.show(tunnelAuthRequiredText)
+                                        return@Switch
+                                    }
+                                    scope.launch {
+                                        settingsStore.update { it.copy(webPublicTunnelEnabled = checked) }
+                                    }
+                                },
+                                enabled = !serverState.isRunning && (canEnablePublicTunnel || !settings.webPublicTunnelEnabled),
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_token)) },
+                        supportingContent = { Text(stringResource(R.string.setting_page_web_tunnel_token_desc)) },
+                        trailingContent = {
+                            TextField(
+                                value = tunnelTokenText,
+                                onValueChange = { value ->
+                                    tunnelTokenText = value
+                                    scope.launch {
+                                        settingsStore.update { it.copy(webCloudflareTunnelToken = value) }
+                                    }
+                                },
+                                visualTransformation = PasswordVisualTransformation(),
+                                singleLine = true,
+                                enabled = !serverState.isRunning,
+                                modifier = Modifier.width(180.dp),
+                                shape = CircleShape,
+                                colors = TextFieldDefaults.colors(
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                ),
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_hostname)) },
+                        supportingContent = { Text(stringResource(R.string.setting_page_web_tunnel_hostname_desc)) },
+                        trailingContent = {
+                            TextField(
+                                value = tunnelHostnameText,
+                                onValueChange = { value ->
+                                    tunnelHostnameText = value
+                                    scope.launch {
+                                        settingsStore.update { it.copy(webCloudflareTunnelHostname = value) }
+                                    }
+                                },
+                                singleLine = true,
+                                enabled = !serverState.isRunning,
+                                modifier = Modifier.width(180.dp),
+                                shape = CircleShape,
+                                colors = TextFieldDefaults.colors(
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                ),
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_http_proxy)) },
+                        supportingContent = {
+                            Text(
+                                if (emulatorProxyHint != null) {
+                                    stringResource(
+                                        R.string.setting_page_web_tunnel_http_proxy_desc_emulator,
+                                        emulatorProxyHint,
+                                    )
+                                } else {
+                                    stringResource(R.string.setting_page_web_tunnel_http_proxy_desc)
+                                },
+                            )
+                        },
+                        trailingContent = {
+                            TextField(
+                                value = tunnelHttpProxyText,
+                                onValueChange = { value ->
+                                    tunnelHttpProxyText = value
+                                    scope.launch {
+                                        settingsStore.update { it.copy(webCloudflareHttpProxy = value) }
+                                    }
+                                },
+                                placeholder = {
+                                    if (emulatorProxyHint != null) {
+                                        Text(emulatorProxyHint)
+                                    }
+                                },
+                                singleLine = true,
+                                enabled = !serverState.isRunning,
+                                modifier = Modifier.width(180.dp),
+                                shape = CircleShape,
+                                colors = TextFieldDefaults.colors(
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                ),
+                            )
+                        },
+                    )
+                    item(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(R.string.setting_page_web_tunnel_warning),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                text = stringResource(R.string.setting_page_web_tunnel_warning_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                    if (settings.webPublicTunnelEnabled && (tunnelState.isRunning || tunnelState.isLoading)) {
+                        if (tunnelState.publicUrl != null) {
+                            item(
+                                onClick = { copyUrl(tunnelState.publicUrl!!) },
+                                headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_public_url)) },
+                                supportingContent = { Text(tunnelState.publicUrl!!) },
+                            )
+                        } else if (tunnelTokenText.isBlank() && tunnelState.error == null) {
+                            item(
+                                headlineContent = { Text(stringResource(R.string.setting_page_web_tunnel_public_url)) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.setting_page_web_tunnel_public_url_pending))
+                                },
+                            )
+                        }
+                    }
+                    if (tunnelState.error != null) {
+                        item(
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.setting_page_web_server_error),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = tunnelState.error ?: "",
+                                    color = MaterialTheme.colorScheme.error,
                                 )
                             },
                         )

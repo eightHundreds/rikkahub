@@ -2,3 +2,6 @@
 /release
 google-services.json
 app.key
+# cloudflared binaries are built locally — see scripts/build-cloudflared-android.sh
+src/main/assets/cloudflared/**/cloudflared
+src/main/jniLibs/**/libcloudflared.so
